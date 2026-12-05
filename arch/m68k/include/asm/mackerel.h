@@ -28,6 +28,8 @@
 #define SPI_BASE   0xFFFB00
 #define SPI2_BASE  0xFFFC00
 #define INTC_BASE  0xFFFD00	// per-level IRQ enable/mask register
+#define RESET_REG  0xFFFD02	// writing RESET_KEY resets the whole SoC
+#define RESET_KEY  0xA5
 #define IRQ_NUM_NIC   4
 #define IRQ_NUM_UART  5
 #define IRQ_NUM_TIMER 6

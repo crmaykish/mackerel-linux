@@ -246,6 +246,7 @@ config_f() {
 ::respawn:/usr/sbin/telnetd -F -l /bin/sh
 ::respawn:-/bin/sh
 ::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r
 EOF
 
     # Block boot until the microSD is up, then mount its Linux partition on /root.
