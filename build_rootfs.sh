@@ -81,6 +81,10 @@ LOG=/var/log/network.log
 exec >>"$LOG" 2>&1
 
 ifconfig lo 127.0.0.1 up
+# Fixed MAC (one per board type) so the router hands out the same IP every boot
+ifconfig eth0 down
+ifconfig eth0 hw ether 02:4d:4b:52:30:01
+ifconfig eth0 up
 
 if ! udhcpc -i eth0 -q -n -t 10 -T 3; then
     echo "network: DHCP failed, skipping time sync"
@@ -204,7 +208,7 @@ EOF
 exec >>/tmp/network.log 2>&1
 ifconfig lo 127.0.0.1 up
 ifconfig eth0 down
-ifconfig eth0 hw ether 02:4d:4b:52:46:01
+ifconfig eth0 hw ether 02:4d:4b:52:10:01
 ifconfig eth0 up
 udhcpc -i eth0 -q -n -t 10 -T 3 || echo "network: DHCP failed"
 EOF
