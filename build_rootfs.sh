@@ -95,12 +95,6 @@ rdate -s time.nist.gov && echo "network: time synced" || echo "network: time syn
 EOF
     chmod 755 "$STAGE/etc/init.d/network"
 
-    if [ -f "$SCRIPT_DIR/debug/fpu_test" ]; then
-        cp "$SCRIPT_DIR/debug/fpu_test" "$STAGE/usr/bin/fpu_test"; chmod 755 "$STAGE/usr/bin/fpu_test"
-    else
-        echo "Warning: debug/fpu_test not found — skipping (run make in debug/)"
-    fi
-
     cat > "$STAGE/etc/sysctl.conf" <<'EOF'
 net.ipv4.ping_group_range = 0 2147483647
 kernel.printk = 3 4 1 3
