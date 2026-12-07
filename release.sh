@@ -260,6 +260,10 @@ Mackerel-10, -30 and -F bring up `eth0` with DHCP at boot, with a fixed MAC per 
 type: `02:4d:4b:52:10:01`, `02:4d:4b:52:30:01` and `02:4d:4b:52:46:01`. Two boards of the
 same type on one network will collide. Mackerel-10 and -F also run `telnetd`.
 
+Only Mackerel-F can reset itself: `reboot` there returns to the bootloader. Mackerel-08,
+-10 and -30 have no software reset, so `reboot` stops the board and you power-cycle it
+to restart. On Mackerel-30, run `sync` first so writes reach the CF card.
+
 ## Source and licences
 
 | Component | Source | Licence | Licence files (`licenses/`) |
