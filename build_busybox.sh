@@ -16,7 +16,9 @@ case "$BOARD" in
     *)  echo "Usage: $0 [board]   (board: 30, 10, 08, or F; default 30)"; exit 1 ;;
 esac
 
-export PATH=$PATH:$HOME/x-tools/"$SYSTEM"/bin
+# The toolchain on PATH, or in crosstool-ng's default location
+command -v "$SYSTEM-gcc" >/dev/null || export PATH="$PATH:$HOME/x-tools/$SYSTEM/bin"
+command -v "$SYSTEM-gcc" >/dev/null || { echo "Error: $SYSTEM-gcc not found on PATH or in ~/x-tools/$SYSTEM/bin" >&2; exit 1; }
 CROSS="$SYSTEM-"
 DEFCONFIG="$SCRIPT_DIR/busybox_configs/mackerel${BOARD}_defconfig"
 BASE="$SCRIPT_DIR/busybox_configs/mackerel-nommu-base.config"
@@ -35,7 +37,7 @@ cleanup() { rm -rf "$BUILD_DIR"; }
 trap cleanup EXIT
 
 # Fetch (cached) and unpack — busybox.net is slow, so cache the tarball
-CACHE_DIR="$HOME/src"
+CACHE_DIR="$SCRIPT_DIR/.busybox-dl"
 TARBALL="busybox-${BUSYBOX_VERSION}.tar.bz2"
 mkdir -p "$CACHE_DIR"
 if ! bzip2 -t "$CACHE_DIR/$TARBALL" 2>/dev/null; then

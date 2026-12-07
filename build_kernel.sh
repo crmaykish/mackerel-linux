@@ -15,7 +15,9 @@ case "$BOARD" in
     *)  echo "Usage: $0 [board]   (board: 30, 10, 08, or f; default 30)"; exit 1 ;;
 esac
 
-export PATH=$PATH:$HOME/x-tools/"$SYSTEM"/bin
+# The toolchain on PATH, or in crosstool-ng's default location
+command -v "$SYSTEM-gcc" >/dev/null || export PATH="$PATH:$HOME/x-tools/$SYSTEM/bin"
+command -v "$SYSTEM-gcc" >/dev/null || { echo "Error: $SYSTEM-gcc not found on PATH or in ~/x-tools/$SYSTEM/bin" >&2; exit 1; }
 CROSS="$SYSTEM-"
 
 # Append a ROMfs into image.bin for the MTD_UCLINUX boards (10, F)

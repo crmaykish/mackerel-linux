@@ -17,9 +17,15 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FW="$REPO/../mackerel-68k/firmware" # assumes the base mackerel-68k repo is in the same folder as this mackerel-linux repo
+FW="$REPO/../mackerel-68k/firmware" # the mackerel-68k repo, cloned next to this one
 
-export PATH="$PATH:$HOME/x-tools/m68k-mackerel-elf/bin"   # bare-metal (mack08 bootloader)
+# Toolchains: on PATH, or in crosstool-ng's default location. The build scripts inherit this PATH.
+for tc in m68k-mackerel-elf m68k-mackerel-uclinux-uclibc m68k-mackerel-linux-musl; do
+    command -v "$tc-gcc" >/dev/null || export PATH="$PATH:$HOME/x-tools/$tc/bin"
+    command -v "$tc-gcc" >/dev/null || { echo "ERROR: $tc-gcc not found on PATH or in ~/x-tools/$tc/bin" >&2; exit 1; }
+done
+# A toolchain's install directory (<prefix>/<tuple>), where crosstool-ng keeps its licences and config
+tc_dir() { dirname "$(dirname "$(readlink -f "$(command -v "$1-gcc")")")"; }
 
 # Version from the kernel, dated today; output always goes to dist/.
 VERSION="$(make -C "$REPO" -s kernelversion 2>/dev/null)"
@@ -40,6 +46,10 @@ if [ -n "$DIRTY" ]; then
 fi
 # The Mackerel-08 boot ROM includes the bootloader, built from the mackerel-68k tree.
 FWREPO="$REPO/../mackerel-68k"
+if [ ! -d "$FW" ]; then
+    echo "ERROR: mackerel-68k not found at $FWREPO; clone it next to this repo." >&2
+    exit 1
+fi
 DIRTY="$(git -C "$FWREPO" status -uno --porcelain 2>/dev/null)"
 if [ -n "$DIRTY" ]; then
     echo "ERROR: mackerel-68k has uncommitted tracked changes; the Mackerel-08 ROM's bootloader" >&2
@@ -172,17 +182,16 @@ fi
 # Licence texts for everything the images contain. The toolchains' are installed by
 # crosstool-ng under share/licenses.
 echo "-- licences --"
-XT="$HOME/x-tools"
 mkdir -p "$STAGE/licenses"
 stage "$REPO/COPYING"                                                  "licenses/linux-COPYING.txt"
 stage "$REPO/LICENSES/preferred/GPL-2.0"                               "licenses/GPL-2.0.txt"
 stage "$REPO/LICENSES/exceptions/Linux-syscall-note"                   "licenses/linux-syscall-note.txt"
-stage "$XT/m68k-mackerel-uclinux-uclibc/share/licenses/uClibc-ng/COPYING.LIB" "licenses/uClibc-ng-LGPL-2.1.txt"
-stage "$XT/m68k-mackerel-linux-musl/share/licenses/musl/COPYRIGHT"     "licenses/musl-COPYRIGHT.txt"
-stage "$XT/m68k-mackerel-uclinux-uclibc/share/licenses/gcc/COPYING3"   "licenses/gcc-GPL-3.0.txt"
-stage "$XT/m68k-mackerel-uclinux-uclibc/share/licenses/gcc/COPYING.RUNTIME" "licenses/gcc-runtime-library-exception.txt"
+stage "$(tc_dir m68k-mackerel-uclinux-uclibc)/share/licenses/uClibc-ng/COPYING.LIB" "licenses/uClibc-ng-LGPL-2.1.txt"
+stage "$(tc_dir m68k-mackerel-linux-musl)/share/licenses/musl/COPYRIGHT"     "licenses/musl-COPYRIGHT.txt"
+stage "$(tc_dir m68k-mackerel-uclinux-uclibc)/share/licenses/gcc/COPYING3"   "licenses/gcc-GPL-3.0.txt"
+stage "$(tc_dir m68k-mackerel-uclinux-uclibc)/share/licenses/gcc/COPYING.RUNTIME" "licenses/gcc-runtime-library-exception.txt"
 stage "$FWREPO/LICENSE"                                                "licenses/mackerel-68k-MIT.txt"
-stage "$XT/m68k-mackerel-elf/share/licenses/newlib/COPYING.NEWLIB"     "licenses/newlib-COPYING.NEWLIB.txt"
+stage "$(tc_dir m68k-mackerel-elf)/share/licenses/newlib/COPYING.NEWLIB"     "licenses/newlib-COPYING.NEWLIB.txt"
 
 if [ "$FAILED" -gt 0 ]; then
     echo
@@ -284,7 +293,7 @@ sha256sum -c SHA256SUMS
 ```
 EOF
 # Versions: crosstool-NG saves each toolchain's config next to its licences
-ctver() { bzcat "$XT/$1/share/$1-ct-ng.config.bz2" 2>/dev/null | grep -m1 "^CT_$2_VERSION=" | cut -d'"' -f2; }
+ctver() { bzcat "$(tc_dir "$1")/share/$1-ct-ng.config.bz2" 2>/dev/null | grep -m1 "^CT_$2_VERSION=" | cut -d'"' -f2; }
 BLVER="$(grep -oE '#define VERSION "[^"]+"' "$FW/bootloader.c" | cut -d'"' -f2)"
 BUSYBOX="$(grep -m1 -oE '^BUSYBOX_VERSION=[0-9.]+' "$REPO/build_busybox.sh" | cut -d= -f2)"
 UCLIBC="$(ctver m68k-mackerel-uclinux-uclibc UCLIBC_NG)"

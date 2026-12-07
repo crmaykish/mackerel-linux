@@ -39,8 +39,12 @@ config_30() {
     chmod 1777 "$STAGE/tmp"; chmod 700 "$STAGE/root"
 
     echo "Installing shared libraries..."
-    local SYSROOT="$HOME/x-tools/m68k-mackerel-linux-musl/m68k-mackerel-linux-musl/sysroot"
-    local STRIP="$HOME/x-tools/m68k-mackerel-linux-musl/bin/m68k-mackerel-linux-musl-strip"
+    local SYSTEM=m68k-mackerel-linux-musl
+    # The toolchain on PATH, or in crosstool-ng's default location
+    command -v "$SYSTEM-gcc" >/dev/null || export PATH="$PATH:$HOME/x-tools/$SYSTEM/bin"
+    command -v "$SYSTEM-gcc" >/dev/null || { echo "Error: $SYSTEM-gcc not found on PATH or in ~/x-tools/$SYSTEM/bin" >&2; exit 1; }
+    local SYSROOT STRIP="$SYSTEM-strip"
+    SYSROOT="$("$SYSTEM-gcc" -print-sysroot)"
     [ -d "$SYSROOT" ] || { echo "Error: sysroot not found at $SYSROOT"; exit 1; }
     install -m755 "$SYSROOT/usr/lib/libc.so"        "$STAGE/usr/lib/libc.so"
     ln -sf ../usr/lib/libc.so "$STAGE/lib/ld-musl-m68k.so.1"
@@ -329,7 +333,7 @@ assemble_rom08() {
     local ROM_SIZE=524288 # 512K
     local OUT="$SCRIPT_DIR/rom08.bin"
 
-    [ -f "$BL" ] || { echo "ERROR: $BL not found. Build the Mackerel-08 bootloader first..."; exit 1; }
+    [ -f "$BL" ] || { echo "ERROR: $BL not found. Build the Mackerel-08 bootloader first (make BOARD=mack08 in mackerel-68k/firmware, cloned next to this repo)."; exit 1; }
 
     echo "Combining bootloader and ROMfs..."
     dd if=/dev/zero of="$OUT" bs=4096 count=$((ROM_SIZE / 4096)) status=none
