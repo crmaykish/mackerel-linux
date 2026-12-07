@@ -202,8 +202,10 @@ cat >"$STAGE/README.md" <<'EOF'
 Prebuilt, bootable Linux images (mainline Linux @VERSION@) for the four
 [Mackerel 68k](https://github.com/crmaykish/mackerel-68k) boards. The bootloader's
 `boot` command loads `IMAGE.BIN` from the FAT partition of an SD/CF card into RAM and
-runs it; any bootloader from v0.10.0 on boots these cards. Mackerel-10 and Mackerel-F can
-also `netboot` the kernel image over Ethernet (`tools/netboot_server.py` in mackerel-68k).
+runs it; any bootloader from v0.10.0 on boots these cards. The exception is Mackerel-F,
+which needs bitstream v0.10.2 or later: the kernel assumes its 64.8 MHz clock, and the
+console is garbled on older bitstreams. Mackerel-10 and Mackerel-F can also `netboot` the
+kernel image over Ethernet (`tools/netboot_server.py` in mackerel-68k).
 
 | Board | Kernel image | Root filesystem | Card image |
 |-------|--------------|-----------------|------------|
