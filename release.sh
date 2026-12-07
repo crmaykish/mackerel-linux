@@ -12,6 +12,7 @@
 #   mackerel-30-cf-*.img.gz
 #   mackerel-f-kernel-*.bin
 #   mackerel-f-sd-*.img.gz
+#   licenses/
 
 set -uo pipefail
 
@@ -37,6 +38,17 @@ if [ -n "$DIRTY" ]; then
     git -C "$REPO" status -uno --short >&2
     exit 1
 fi
+# The Mackerel-08 boot ROM includes the bootloader, built from the mackerel-68k tree.
+FWREPO="$REPO/../mackerel-68k"
+DIRTY="$(git -C "$FWREPO" status -uno --porcelain 2>/dev/null)"
+if [ -n "$DIRTY" ]; then
+    echo "ERROR: mackerel-68k has uncommitted tracked changes; the Mackerel-08 ROM's bootloader" >&2
+    echo "       would not match its commit. Commit or stash these, then re-run:" >&2
+    git -C "$FWREPO" status -uno --short >&2
+    exit 1
+fi
+KCOMMIT="$(git -C "$REPO" rev-parse --short=12 HEAD)"
+FWCOMMIT="$(git -C "$FWREPO" rev-parse --short=12 HEAD)"
 
 STAGED=0
 FAILED=0
@@ -157,6 +169,21 @@ if build_linux f; then
     build_disk_image "mackerel-f-sd-$STAMP.img.gz" empty
 fi
 
+# Licence texts for everything the images contain. The toolchains' are installed by
+# crosstool-ng under share/licenses.
+echo "-- licences --"
+XT="$HOME/x-tools"
+mkdir -p "$STAGE/licenses"
+stage "$REPO/COPYING"                                                  "licenses/linux-COPYING.txt"
+stage "$REPO/LICENSES/preferred/GPL-2.0"                               "licenses/GPL-2.0.txt"
+stage "$REPO/LICENSES/exceptions/Linux-syscall-note"                   "licenses/linux-syscall-note.txt"
+stage "$XT/m68k-mackerel-uclinux-uclibc/share/licenses/uClibc-ng/COPYING.LIB" "licenses/uClibc-ng-LGPL-2.1.txt"
+stage "$XT/m68k-mackerel-linux-musl/share/licenses/musl/COPYRIGHT"     "licenses/musl-COPYRIGHT.txt"
+stage "$XT/m68k-mackerel-uclinux-uclibc/share/licenses/gcc/COPYING3"   "licenses/gcc-GPL-3.0.txt"
+stage "$XT/m68k-mackerel-uclinux-uclibc/share/licenses/gcc/COPYING.RUNTIME" "licenses/gcc-runtime-library-exception.txt"
+stage "$FWREPO/LICENSE"                                                "licenses/mackerel-68k-MIT.txt"
+stage "$XT/m68k-mackerel-elf/share/licenses/newlib/COPYING.NEWLIB"     "licenses/newlib-COPYING.NEWLIB.txt"
+
 if [ "$FAILED" -gt 0 ]; then
     echo
     echo "==================================================================="
@@ -175,7 +202,8 @@ cat >"$STAGE/README.md" <<'EOF'
 Prebuilt, bootable Linux images (mainline Linux @VERSION@) for the four
 [Mackerel 68k](https://github.com/crmaykish/mackerel-68k) boards. The bootloader's
 `boot` command loads `IMAGE.BIN` from the FAT partition of an SD/CF card into RAM and
-runs it. (Mackerel-F can also `netboot` it over Ethernet.)
+runs it; any bootloader from v0.10.0 on boots these cards. Mackerel-10 and Mackerel-F can
+also `netboot` the kernel image over Ethernet (`tools/netboot_server.py` in mackerel-68k).
 
 | Board | Kernel image | Root filesystem | Card image |
 |-------|--------------|-----------------|------------|
@@ -215,11 +243,33 @@ sudo umount /mnt
 ## Mackerel-08 — boot ROM
 
 The `-08` root filesystem is in the boot ROM. Flash `mackerel-08-rom-@STAMP@.bin`
-(bootloader + read-only ROMfs, 512 KB) once with `minipro` (`SST39SF040`):
+(bootloader v@BLVER@ + read-only ROMfs, 512 KB) once with `minipro` (`SST39SF040`):
 
 ```sh
 minipro -p SST39SF040 -w mackerel-08-rom-@STAMP@.bin
 ```
+
+## First boot
+
+The console is the board's serial port at 115200 8N1 (on Mackerel-F, the Tang Nano's
+USB serial, interface 1). Linux starts a root shell on it; there is no login.
+
+Mackerel-10, -30 and -F bring up `eth0` with DHCP at boot, with a fixed MAC per board
+type: `02:4d:4b:52:10:01`, `02:4d:4b:52:30:01` and `02:4d:4b:52:46:01`. Two boards of the
+same type on one network will collide. Mackerel-10 and -F also run `telnetd`.
+
+## Source and licences
+
+| Component | Source | Licence | Licence files (`licenses/`) |
+|-----------|--------|---------|-----------------------------|
+| Linux with the Mackerel board support | [mackerel-linux](https://github.com/crmaykish/mackerel-linux) commit `@KCOMMIT@` (the `-g` suffix in `uname -r`) | GPL-2.0 with the Linux syscall note | `linux-COPYING.txt`, `GPL-2.0.txt`, `linux-syscall-note.txt` |
+| BusyBox (the userspace on every board) | BusyBox @BUSYBOX@, unmodified, with the configs in mackerel-linux `busybox_configs/` | GPL-2.0 | `GPL-2.0.txt` |
+| uClibc-ng (C library linked into the 08/10/F programs) | uClibc-ng @UCLIBC@ with mackerel-68k `tools/patches/uClibc-ng/` | LGPL-2.1 | `uClibc-ng-LGPL-2.1.txt` |
+| musl (Mackerel-30 C library, `/usr/lib/libc.so`) | musl @MUSL@ | MIT | `musl-COPYRIGHT.txt` |
+| GCC runtime (libgcc; also `libgcc_s` and `libatomic` on Mackerel-30) | GCC @GCC@ with mackerel-68k `tools/patches/gcc/` | GPL-3.0 with the GCC Runtime Library Exception | `gcc-GPL-3.0.txt`, `gcc-runtime-library-exception.txt` |
+| Bootloader in the Mackerel-08 boot ROM | [mackerel-68k](https://github.com/crmaykish/mackerel-68k) commit `@FWCOMMIT@`, linked with newlib | MIT; newlib's BSD-style licences | `mackerel-68k-MIT.txt`, `newlib-COPYING.NEWLIB.txt` |
+
+The cross-toolchains are built with crosstool-NG from the configs in mackerel-68k `tools/`.
 
 ## Verify
 
@@ -227,7 +277,17 @@ minipro -p SST39SF040 -w mackerel-08-rom-@STAMP@.bin
 sha256sum -c SHA256SUMS
 ```
 EOF
-sed -i "s/@STAMP@/$STAMP/g; s/@VERSION@/$VERSION/g" "$STAGE/README.md"
+# Versions: crosstool-NG saves each toolchain's config next to its licences
+ctver() { bzcat "$XT/$1/share/$1-ct-ng.config.bz2" 2>/dev/null | grep -m1 "^CT_$2_VERSION=" | cut -d'"' -f2; }
+BLVER="$(grep -oE '#define VERSION "[^"]+"' "$FW/bootloader.c" | cut -d'"' -f2)"
+BUSYBOX="$(grep -m1 -oE '^BUSYBOX_VERSION=[0-9.]+' "$REPO/build_busybox.sh" | cut -d= -f2)"
+UCLIBC="$(ctver m68k-mackerel-uclinux-uclibc UCLIBC_NG)"
+MUSL="$(ctver m68k-mackerel-linux-musl MUSL)"
+GCC="$(ctver m68k-mackerel-uclinux-uclibc GCC)"
+sed -i -e "s/@STAMP@/$STAMP/g" -e "s/@VERSION@/$VERSION/g" -e "s/@BLVER@/${BLVER:-unknown}/g" \
+    -e "s/@KCOMMIT@/$KCOMMIT/g" -e "s/@FWCOMMIT@/$FWCOMMIT/g" -e "s/@BUSYBOX@/${BUSYBOX:-unknown}/g" \
+    -e "s/@UCLIBC@/${UCLIBC:-unknown}/g" -e "s/@MUSL@/${MUSL:-unknown}/g" -e "s/@GCC@/${GCC:-unknown}/g" \
+    "$STAGE/README.md"
 
 ( cd "$STAGE" && sha256sum *.bin *.img.gz > SHA256SUMS )
 
