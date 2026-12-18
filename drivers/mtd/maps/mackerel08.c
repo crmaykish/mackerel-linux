@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 /*
  * MTD map for the Mackerel-08 boot-ROM ROMfs region.
  * The 512 KB Mackerel-08 ROM is also used by the bootloader and some of the top address space
@@ -44,3 +45,7 @@ static int __init mack08_map_init(void)
 	return 0;
 }
 device_initcall(mack08_map_init);
+
+MODULE_AUTHOR("Colin Maykish <crmaykish@protonmail.com>");
+MODULE_DESCRIPTION("Mackerel-08 boot ROM ROMfs MTD map");
+MODULE_LICENSE("GPL v2");

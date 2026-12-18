@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 // Platform data for the Mackerel memory-mapped PATA interface.
 #ifndef _PLATFORM_DATA_PATA_MACKEREL_H
 #define _PLATFORM_DATA_PATA_MACKEREL_H

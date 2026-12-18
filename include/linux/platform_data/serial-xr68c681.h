@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef _PLATFORM_DATA_SERIAL_XR68C681_H
 #define _PLATFORM_DATA_SERIAL_XR68C681_H
 
