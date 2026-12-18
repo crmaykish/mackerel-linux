@@ -13,6 +13,7 @@
 #   mackerel-f-kernel-*.bin
 #   mackerel-f-sd-*.img.gz
 #   licenses/
+#   sources/ (BusyBox and uClibc-ng source)
 
 set -uo pipefail
 
@@ -179,6 +180,20 @@ if build_linux f; then
     build_disk_image "mackerel-f-sd-$STAMP.img.gz" empty
 fi
 
+# Versions: crosstool-NG saves each toolchain's config next to its licences
+ctver() { bzcat "$(tc_dir "$1")/share/$1-ct-ng.config.bz2" 2>/dev/null | grep -m1 "^CT_$2_VERSION=" | cut -d'"' -f2; }
+BLVER="$(grep -oE '#define VERSION "[^"]+"' "$FW/bootloader.c" | cut -d'"' -f2)"
+BUSYBOX="$(grep -m1 -oE '^BUSYBOX_VERSION=[0-9.]+' "$REPO/build_busybox.sh" | cut -d= -f2)"
+UCLIBC="$(ctver m68k-mackerel-uclinux-uclibc UCLIBC_NG)"
+MUSL="$(ctver m68k-mackerel-linux-musl MUSL)"
+GCC="$(ctver m68k-mackerel-uclinux-uclibc GCC)"
+CTNG="$(bzcat "$(tc_dir m68k-mackerel-uclinux-uclibc)/share/m68k-mackerel-uclinux-uclibc-ct-ng.config.bz2" 2>/dev/null | grep -m1 '^CT_VERSION=' | cut -d'"' -f2)"
+# A git build of crosstool-NG ("1.28.0.43_1193ab8") links to its commit, a release to its tag
+case "$CTNG" in *_*) CTNG_REF="${CTNG##*_}" ;; *) CTNG_REF="crosstool-ng-$CTNG" ;; esac
+if [ -z "$GCC" ] || [ -z "$CTNG" ]; then
+    fail "GCC or crosstool-NG version unreadable -- the README links GCC's source by them"
+fi
+
 # Licence texts for everything the images contain. The toolchains' are installed by
 # crosstool-ng under share/licenses.
 echo "-- licences --"
@@ -192,6 +207,34 @@ stage "$(tc_dir m68k-mackerel-uclinux-uclibc)/share/licenses/gcc/COPYING3"   "li
 stage "$(tc_dir m68k-mackerel-uclinux-uclibc)/share/licenses/gcc/COPYING.RUNTIME" "licenses/gcc-runtime-library-exception.txt"
 stage "$FWREPO/LICENSE"                                                "licenses/mackerel-68k-MIT.txt"
 stage "$(tc_dir m68k-mackerel-elf)/share/licenses/newlib/COPYING.NEWLIB"     "licenses/newlib-COPYING.NEWLIB.txt"
+
+# Source for the GPL/LGPL userspace in the images, which has to ship with the binaries:
+# BusyBox (unmodified; build_busybox.sh caches its tarball) and uClibc-ng plus our patch.
+# The uClibc-ng tarball is downloaded once into .release-dl/ and checked against its pinned
+# checksum, taken from crosstool-NG's packages/uClibc-ng/<version>/chksum.
+echo "-- sources --"
+UCLIBC_PIN=1.0.54
+UCLIBC_SHA256=d1ecf65cc2217dd4118a4dafc1abf27c585b5cb578f3bd7991fc640b79643ff2
+mkdir -p "$STAGE/sources"
+stage "$REPO/.busybox-dl/busybox-$BUSYBOX.tar.bz2" "sources/busybox-$BUSYBOX.tar.bz2"
+uclibc_source() {
+    local tarball="uClibc-ng-$UCLIBC.tar.xz" dl="$REPO/.release-dl"
+    if [ "$UCLIBC" != "$UCLIBC_PIN" ]; then
+        fail "sources/$tarball -- the toolchain has uClibc-ng $UCLIBC, but UCLIBC_PIN is $UCLIBC_PIN; update UCLIBC_PIN and UCLIBC_SHA256"
+        return
+    fi
+    mkdir -p "$dl"
+    if ! echo "$UCLIBC_SHA256  $dl/$tarball" | sha256sum -c --status 2>/dev/null; then
+        wget -q -O "$dl/$tarball" "https://downloads.uclibc-ng.org/releases/$UCLIBC/$tarball"
+    fi
+    if echo "$UCLIBC_SHA256  $dl/$tarball" | sha256sum -c --status 2>/dev/null; then
+        stage "$dl/$tarball" "sources/$tarball"
+    else
+        fail "sources/$tarball -- download failed or checksum mismatch"
+    fi
+}
+uclibc_source
+for p in "$FWREPO"/tools/patches/uClibc-ng/*.patch; do stage "$p" "sources/$(basename "$p")"; done
 
 if [ "$FAILED" -gt 0 ]; then
     echo
@@ -278,13 +321,13 @@ to restart. On Mackerel-30, run `sync` first so writes reach the CF card.
 | Component | Source | Licence | Licence files (`licenses/`) |
 |-----------|--------|---------|-----------------------------|
 | Linux with the Mackerel board support | [mackerel-linux](https://github.com/crmaykish/mackerel-linux) commit `@KCOMMIT@` (the `-g` suffix in `uname -r`) | GPL-2.0 with the Linux syscall note | `linux-COPYING.txt`, `GPL-2.0.txt`, `linux-syscall-note.txt` |
-| BusyBox (the userspace on every board) | BusyBox @BUSYBOX@, unmodified, with the configs in mackerel-linux `busybox_configs/` | GPL-2.0 | `GPL-2.0.txt` |
-| uClibc-ng (C library linked into the 08/10/F programs) | uClibc-ng @UCLIBC@ with mackerel-68k `tools/patches/uClibc-ng/` | LGPL-2.1 | `uClibc-ng-LGPL-2.1.txt` |
+| BusyBox (the userspace on every board) | BusyBox @BUSYBOX@, unmodified (`sources/busybox-@BUSYBOX@.tar.bz2`), with the configs in mackerel-linux `busybox_configs/` | GPL-2.0 | `GPL-2.0.txt` |
+| uClibc-ng (C library linked into the 08/10/F programs) | uClibc-ng @UCLIBC@ (`sources/uClibc-ng-@UCLIBC@.tar.xz`) with the patch in `sources/`, from mackerel-68k `tools/patches/uClibc-ng/` | LGPL-2.1 | `uClibc-ng-LGPL-2.1.txt` |
 | musl (Mackerel-30 C library, `/usr/lib/libc.so`) | musl @MUSL@ | MIT | `musl-COPYRIGHT.txt` |
-| GCC runtime (libgcc; also `libgcc_s` and `libatomic` on Mackerel-30) | GCC @GCC@ with mackerel-68k `tools/patches/gcc/` | GPL-3.0 with the GCC Runtime Library Exception | `gcc-GPL-3.0.txt`, `gcc-runtime-library-exception.txt` |
+| GCC runtime (libgcc; also `libgcc_s` and `libatomic` on Mackerel-30) | GCC @GCC@ ([gcc-@GCC@.tar.xz](https://ftp.gnu.org/gnu/gcc/gcc-@GCC@/gcc-@GCC@.tar.xz)) with crosstool-NG's patches ([`packages/gcc/@GCC@`](https://github.com/crosstool-ng/crosstool-ng/tree/@CTNG_REF@/packages/gcc/@GCC@)) and mackerel-68k `tools/patches/gcc/` | GPL-3.0 with the GCC Runtime Library Exception | `gcc-GPL-3.0.txt`, `gcc-runtime-library-exception.txt` |
 | Bootloader in the Mackerel-08 boot ROM | [mackerel-68k](https://github.com/crmaykish/mackerel-68k) commit `@FWCOMMIT@`, linked with newlib | MIT; newlib's BSD-style licences | `mackerel-68k-MIT.txt`, `newlib-COPYING.NEWLIB.txt` |
 
-The cross-toolchains are built with crosstool-NG from the configs in mackerel-68k `tools/`.
+The cross-toolchains are built with crosstool-NG @CTNG@ from the configs in mackerel-68k `tools/`.
 
 ## Verify
 
@@ -292,19 +335,13 @@ The cross-toolchains are built with crosstool-NG from the configs in mackerel-68
 sha256sum -c SHA256SUMS
 ```
 EOF
-# Versions: crosstool-NG saves each toolchain's config next to its licences
-ctver() { bzcat "$(tc_dir "$1")/share/$1-ct-ng.config.bz2" 2>/dev/null | grep -m1 "^CT_$2_VERSION=" | cut -d'"' -f2; }
-BLVER="$(grep -oE '#define VERSION "[^"]+"' "$FW/bootloader.c" | cut -d'"' -f2)"
-BUSYBOX="$(grep -m1 -oE '^BUSYBOX_VERSION=[0-9.]+' "$REPO/build_busybox.sh" | cut -d= -f2)"
-UCLIBC="$(ctver m68k-mackerel-uclinux-uclibc UCLIBC_NG)"
-MUSL="$(ctver m68k-mackerel-linux-musl MUSL)"
-GCC="$(ctver m68k-mackerel-uclinux-uclibc GCC)"
 sed -i -e "s/@STAMP@/$STAMP/g" -e "s/@VERSION@/$VERSION/g" -e "s/@BLVER@/${BLVER:-unknown}/g" \
     -e "s/@KCOMMIT@/$KCOMMIT/g" -e "s/@FWCOMMIT@/$FWCOMMIT/g" -e "s/@BUSYBOX@/${BUSYBOX:-unknown}/g" \
-    -e "s/@UCLIBC@/${UCLIBC:-unknown}/g" -e "s/@MUSL@/${MUSL:-unknown}/g" -e "s/@GCC@/${GCC:-unknown}/g" \
+    -e "s/@UCLIBC@/${UCLIBC:-unknown}/g" -e "s/@MUSL@/${MUSL:-unknown}/g" -e "s/@GCC@/$GCC/g" \
+    -e "s/@CTNG@/$CTNG/g" -e "s/@CTNG_REF@/$CTNG_REF/g" \
     "$STAGE/README.md"
 
-( cd "$STAGE" && sha256sum *.bin *.img.gz > SHA256SUMS )
+( cd "$STAGE" && sha256sum *.bin *.img.gz sources/* > SHA256SUMS )
 
 echo
 echo "==================================================================="
