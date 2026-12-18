@@ -341,7 +341,8 @@ sed -i -e "s/@STAMP@/$STAMP/g" -e "s/@VERSION@/$VERSION/g" -e "s/@BLVER@/${BLVER
     -e "s/@CTNG@/$CTNG/g" -e "s/@CTNG_REF@/$CTNG_REF/g" \
     "$STAGE/README.md"
 
-( cd "$STAGE" && sha256sum *.bin *.img.gz sources/* > SHA256SUMS )
+# GitHub release files have no folders, so list the sources by name only
+( cd "$STAGE" && sha256sum *.bin *.img.gz sources/* | sed 's#  sources/#  #' > SHA256SUMS )
 
 echo
 echo "==================================================================="
