@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0
 /*
  * PATA driver for the Mackerel memory-mapped IDE interface.
  *
