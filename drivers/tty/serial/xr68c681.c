@@ -4,7 +4,7 @@
  *
  * Port B → ttyXR0 (system console), Port A → ttyXR1.
  * Baud rate, data bits, parity, and stop bits are programmable via set_termios.
- * Supports normal BRG rates up to 38400 and extended BRG rates up to 230400
+ * Supports normal BRG rates up to 38400 and extended BRG rates up to 115200
  * (XR68C681-specific extended mode; uses CR commands 0x80/0xA0 to enable).
  *
  * Copyright (C) 2026 Colin Maykish <crmaykish@protonmail.com>
@@ -38,6 +38,7 @@
 /* SR bit positions (same layout for both ports) */
 #define XR_SR_RXRDY     BIT(0)
 #define XR_SR_TXRDY     BIT(2)
+#define XR_SR_TXEMT     BIT(3)
 
 /* CR command opcodes */
 #define XR_CR_ENABLE_TXRX  0x05   /* bits [3:2]=01 (EN TX), [1:0]=01 (EN RX) */
@@ -72,35 +73,34 @@
  *
  * Normal BRG (MC68681 compatible, extended=false): rates up to 38400.
  * Extended BRG (XR68C681 only, extended=true): requires CR=0x80/0xA0 to
- * enable extended mode before programming CSR.
- *   Set 1 Extended: CSR=8→57600, CSR=9→115200, CSR=A→230400
- *   Set 2 Extended: CSR=8→115200 (confirmed), CSR=9→230400
+ * enable extended mode before programming CSR. 115200 is the fastest BRG rate.
+ *
+ * The BRG set (ACR[7]) is shared by both ports, so only the rates that differ
+ * between the sets select one. The others can't change the other port's rate.
+ * Rates with extended=false also work on a plain MC68681.
  */
 struct xr_baud {
 	unsigned int baud;
-	u8 acr7;      /* 1 = BRG Set 2 */
+	u8 set;       /* BRG set 1 or 2, 0 = same rate in both */
 	u8 csr;       /* CSR nibble (written as (csr<<4)|csr for RX=TX) */
 	bool extended; /* true = XR68C681 extended BRG mode required */
 };
 
 static const struct xr_baud xr_baud_table[] = {
-	/* Normal BRG */
-	{    50, 0, 0x0, false },
-	{   110, 0, 0x1, false },
-	{   200, 0, 0x3, false },
-	{   300, 0, 0x4, false },
-	{   600, 0, 0x5, false },
-	{  1200, 0, 0x6, false },
-	{  2400, 0, 0x8, false },
-	{  4800, 0, 0x9, false },
-	{  7200, 0, 0xA, false },
-	{  9600, 0, 0xB, false },
-	{ 19200, 1, 0xC, false },
-	{ 38400, 0, 0xC, false },
-	/* Extended BRG (XR68C681 only) */
-	{  57600, 0, 0x8, true },   /* Set 1 extended */
-	{ 115200, 1, 0x8, true },   /* Set 2 extended, confirmed by bootloader */
-	{ 230400, 1, 0x9, true },   /* Set 2 extended */
+	{     50, 1, 0x0, false },
+	{    110, 0, 0x1, false },
+	{    200, 1, 0x3, false },
+	{    300, 0, 0x4, false },
+	{    600, 0, 0x5, false },
+	{   1200, 0, 0x6, false },
+	{   2400, 0, 0x8, false },
+	{   4800, 0, 0x9, false },
+	{   7200, 1, 0xA, false },
+	{   9600, 0, 0xB, false },
+	{  19200, 2, 0xC, false },
+	{  38400, 1, 0xC, false },
+	{  57600, 0, 0x7, true },
+	{ 115200, 0, 0x8, true },
 };
 
 struct xr_port {
@@ -134,7 +134,7 @@ static inline void xr_writeb(unsigned long reg, u8 val)
 /*
  * Program a port's mode, parity, stop bits, and baud rate.
  * Disables TX/RX around the register writes as required by the datasheet.
- * extended=true enables the XR68C681 extended BRG for rates above 38400.
+ * extended=true selects the XR68C681 extended BRG rates.
  */
 static void xr_port_program(struct xr_port *xp, u8 mr1, u8 mr2, u8 csr,
 			    bool extended)
@@ -159,7 +159,9 @@ static void xr_port_program(struct xr_port *xp, u8 mr1, u8 mr2, u8 csr,
 static unsigned int xr_tx_empty(struct uart_port *port)
 {
 	struct xr_port *xp = container_of(port, struct xr_port, port);
-	return (xr_readb(xp->reg_sr) & XR_SR_TXRDY) ? TIOCSER_TEMT : 0;
+
+	/* TXRDY only means there is room for another char, the last one may still be going out */
+	return (xr_readb(xp->reg_sr) & XR_SR_TXEMT) ? TIOCSER_TEMT : 0;
 }
 
 static void xr_start_tx(struct uart_port *port)
@@ -214,16 +216,16 @@ static void xr_set_termios(struct uart_port *port, struct ktermios *termios,
 
 	mr2 = (termios->c_cflag & CSTOPB) ? XR_MR2_2STOP : XR_MR2_1STOP;
 
-	baud = uart_get_baud_rate(port, termios, old, 50, 230400);
+	baud = uart_get_baud_rate(port, termios, old, 50, 115200);
 
 	for (i = ARRAY_SIZE(xr_baud_table) - 1; i >= 0; i--) {
 		if (baud >= xr_baud_table[i].baud) {
 			csr = xr_baud_table[i].csr;
 			baud = xr_baud_table[i].baud;
 			extended = xr_baud_table[i].extended;
-			if (xr_baud_table[i].acr7)
+			if (xr_baud_table[i].set == 2)
 				acr_shadow |= XR_ACR_BRG_SET2;
-			else
+			else if (xr_baud_table[i].set == 1)
 				acr_shadow &= ~XR_ACR_BRG_SET2;
 			xr_writeb(DUART1_ACR, acr_shadow);
 			break;
