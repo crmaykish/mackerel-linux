@@ -48,6 +48,7 @@ fi
 echo "Preparing build directory..."
 rm -rf "$BUILD_DIR"; mkdir -p "$BUILD_DIR"; cd "$BUILD_DIR"
 cp "$CACHE_DIR/$TARBALL" .; tar xf "$TARBALL"; cd "busybox-${BUSYBOX_VERSION}"
+patch -p1 < "$SCRIPT_DIR/busybox_patches/timeout-nommu.patch"
 
 if [ "${USE_FRAGMENT:-0}" = 1 ]; then
     echo "Merging shared base + mackerel${BOARD}.frag..."

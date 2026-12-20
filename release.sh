@@ -209,7 +209,7 @@ stage "$FWREPO/LICENSE"                                                "licenses
 stage "$(tc_dir m68k-mackerel-elf)/share/licenses/newlib/COPYING.NEWLIB"     "licenses/newlib-COPYING.NEWLIB.txt"
 
 # Source for the GPL/LGPL userspace in the images, which has to ship with the binaries:
-# BusyBox (unmodified; build_busybox.sh caches its tarball) and uClibc-ng plus our patch.
+# BusyBox plus our patches (build_busybox.sh caches its tarball) and uClibc-ng plus our patch.
 # The uClibc-ng tarball is downloaded once into .release-dl/ and checked against its pinned
 # checksum, taken from crosstool-NG's packages/uClibc-ng/<version>/chksum.
 echo "-- sources --"
@@ -217,6 +217,7 @@ UCLIBC_PIN=1.0.54
 UCLIBC_SHA256=d1ecf65cc2217dd4118a4dafc1abf27c585b5cb578f3bd7991fc640b79643ff2
 mkdir -p "$STAGE/sources"
 stage "$REPO/.busybox-dl/busybox-$BUSYBOX.tar.bz2" "sources/busybox-$BUSYBOX.tar.bz2"
+for p in "$REPO"/busybox_patches/*.patch; do stage "$p" "sources/busybox-$(basename "$p")"; done
 uclibc_source() {
     local tarball="uClibc-ng-$UCLIBC.tar.xz" dl="$REPO/.release-dl"
     if [ "$UCLIBC" != "$UCLIBC_PIN" ]; then
@@ -321,7 +322,7 @@ to restart. On Mackerel-30, run `sync` first so writes reach the CF card.
 | Component | Source | Licence | Licence files (`licenses/`) |
 |-----------|--------|---------|-----------------------------|
 | Linux with the Mackerel board support | [mackerel-linux](https://github.com/crmaykish/mackerel-linux) commit `@KCOMMIT@` (the `-g` suffix in `uname -r`) | GPL-2.0 with the Linux syscall note | `linux-COPYING.txt`, `GPL-2.0.txt`, `linux-syscall-note.txt` |
-| BusyBox (the userspace on every board) | BusyBox @BUSYBOX@, unmodified (`sources/busybox-@BUSYBOX@.tar.bz2`), with the configs in mackerel-linux `busybox_configs/` | GPL-2.0 | `GPL-2.0.txt` |
+| BusyBox (the userspace on every board) | BusyBox @BUSYBOX@ (`sources/busybox-@BUSYBOX@.tar.bz2`) with the patch in `sources/`, and the configs in mackerel-linux `busybox_configs/` | GPL-2.0 | `GPL-2.0.txt` |
 | uClibc-ng (C library linked into the 08/10/F programs) | uClibc-ng @UCLIBC@ (`sources/uClibc-ng-@UCLIBC@.tar.xz`) with the patch in `sources/`, from mackerel-68k `tools/patches/uClibc-ng/` | LGPL-2.1 | `uClibc-ng-LGPL-2.1.txt` |
 | musl (Mackerel-30 C library, `/usr/lib/libc.so`) | musl @MUSL@ | MIT | `musl-COPYRIGHT.txt` |
 | GCC runtime (libgcc; also `libgcc_s` and `libatomic` on Mackerel-30) | GCC @GCC@ ([gcc-@GCC@.tar.xz](https://ftp.gnu.org/gnu/gcc/gcc-@GCC@/gcc-@GCC@.tar.xz)) with crosstool-NG's patches ([`packages/gcc/@GCC@`](https://github.com/crosstool-ng/crosstool-ng/tree/@CTNG_REF@/packages/gcc/@GCC@)) and mackerel-68k `tools/patches/gcc/` | GPL-3.0 with the GCC Runtime Library Exception | `gcc-GPL-3.0.txt`, `gcc-runtime-library-exception.txt` |
