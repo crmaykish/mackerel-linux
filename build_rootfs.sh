@@ -146,6 +146,7 @@ EOF
 # Mackerel-10: ROMfs root, W5500 networking, telnetd
 config_10() {
     mkdir -p "$STAGE"/{etc,etc/init.d,proc,sys,dev,tmp,root,usr/share/udhcpc}
+    cp -r "$SCRIPT_DIR/www" "$STAGE/"
 
     cat > "$STAGE/etc/inittab" <<'EOF'
 # Mackerel-10 inittab (read-only ROMfs root)
@@ -158,6 +159,7 @@ config_10() {
 ::sysinit:/bin/hostname mackerel
 ::once:/etc/init.d/network
 ::respawn:/usr/sbin/telnetd -F -l /bin/sh
+::respawn:/usr/sbin/httpd -f -h /www
 ::respawn:-/bin/sh
 ::restart:/sbin/init
 ::ctrlaltdel:/sbin/reboot
@@ -234,6 +236,7 @@ EOF
 # Mackerel-F: ROMfs root, microSD + W5500
 config_f() {
     mkdir -p "$STAGE"/{etc,etc/init.d,proc,sys,dev,tmp,mnt,root,usr/share/udhcpc}
+    cp -r "$SCRIPT_DIR/www" "$STAGE/"
 
     cat > "$STAGE/etc/inittab" <<'EOF'
 ::sysinit:/bin/mount -t proc proc /proc
@@ -246,6 +249,7 @@ config_f() {
 ::sysinit:/etc/init.d/network
 ::sysinit:/bin/echo Mackerel-F uClinux - init OK
 ::respawn:/usr/sbin/telnetd -F -l /bin/sh
+::respawn:/usr/sbin/httpd -f -h /www
 ::respawn:-/bin/sh
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/bin/umount -a -r
