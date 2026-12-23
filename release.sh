@@ -311,7 +311,8 @@ USB serial, interface 1). Linux starts a root shell on it; there is no login.
 
 Mackerel-10, -30 and -F bring up `eth0` with DHCP at boot, with a fixed MAC per board
 type: `02:4d:4b:52:10:01`, `02:4d:4b:52:30:01` and `02:4d:4b:52:46:01`. Two boards of the
-same type on one network will collide. Mackerel-10 and -F also run `telnetd`.
+same type on one network will collide. Mackerel-10 and -F also run `telnetd`
+and a small web server: open `http://<board address>/` in a browser.
 
 Only Mackerel-F can reset itself: `reboot` there returns to the bootloader. Mackerel-08,
 -10 and -30 have no software reset, so `reboot` stops the board and you power-cycle it
