@@ -255,17 +255,18 @@ EOF
     cat > "$STAGE/etc/init.d/sdcard" <<'EOF'
 #!/bin/sh
 echo "Waiting for SD card..."
-sleep 10
 i=0
 while [ ! -e /dev/mmcblk0 ]; do
-    echo spi0.0 > /sys/bus/spi/drivers/mmc_spi/unbind 2>/dev/null
-    echo spi0.0 > /sys/bus/spi/drivers/mmc_spi/bind 2>/dev/null
-    sleep 5
     i=$((i + 1))
-    if [ "$i" -ge 24 ]; then
-        echo "SD card did not appear after ~$((10 + i * 5))s; /root NOT mounted"
+    if [ "$i" -ge 15 ]; then
+        echo "No SD card found; /root NOT mounted"
         exit 0
     fi
+    if [ $((i % 5)) -eq 0 ]; then
+        echo spi0.0 > /sys/bus/spi/drivers/mmc_spi/unbind 2>/dev/null
+        echo spi0.0 > /sys/bus/spi/drivers/mmc_spi/bind 2>/dev/null
+    fi
+    sleep 1
 done
 # the block device is up; give the partition scan a moment to create p2
 [ -e /dev/mmcblk0p2 ] || sleep 2
