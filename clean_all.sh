@@ -16,4 +16,7 @@ rm -rf rootfs_mackerel30 romfs_mackerel08 romfs_mackerel10 romfs_mackerelf initr
 echo "BusyBox scratch build dirs"
 rm -rf .busybox-30-build .busybox-10-build .busybox-08-build .busybox-nommu-build
 
+echo "Lynx"
+rm -rf lynx_mackerel10 .lynx-build
+
 echo "Done."

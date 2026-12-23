@@ -53,8 +53,21 @@ case "$BOARD" in
         sync
         umount "$MOUNT_POINT"
         ;;
-    08|10|f|F)
-        # 08/10/F
+    10)
+        # Mackerel-10: the root filesystem is in the kernel image, so p2 only holds Lynx (if built)
+        LYNX="$SCRIPT_DIR/lynx_mackerel10"
+        if [ -d "$LYNX" ]; then
+            echo "Copying Lynx to $ROOT_PART..."
+            mount "$ROOT_PART" "$MOUNT_POINT"
+            cp -r "$LYNX/." "$MOUNT_POINT/"
+            sync
+            umount "$MOUNT_POINT"
+        else
+            echo "Skipping rootfs partition"
+        fi
+        ;;
+    08|f|F)
+        # 08/F
         echo "Skipping rootfs partition"
         ;;
     *)
