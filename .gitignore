@@ -206,4 +206,6 @@ sphinx_*/
 /romfs_mackerelf/
 /rootfs_mackerel30/
 /busybox_*.gdb
+/lynx_mackerel10/
+/lynx_*.gdb
 /dist/
