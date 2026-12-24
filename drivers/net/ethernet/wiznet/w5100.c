@@ -539,9 +539,10 @@ static void w5100_restart(struct net_device *ndev)
 		disable_irq(priv->link_irq);
 
 	netif_stop_queue(ndev);
-	w5100_hw_close(priv);
+	/* Close after the flush: a closed socket ignores RECV, so rx_work would loop */
 	flush_work(&priv->rx_work);
 	flush_work(&priv->tx_work);
+	w5100_hw_close(priv);
 	w5100_hw_reset(priv);
 	enable_irq(priv->irq);
 	w5100_hw_start(priv);
@@ -783,10 +784,10 @@ static int w5100_stop(struct net_device *ndev)
 	cancel_work_sync(&priv->restart_work);
 	cancel_work_sync(&priv->setrx_work);
 
-	w5100_hw_close(priv);
-
 	flush_work(&priv->rx_work);
 	flush_work(&priv->tx_work);
+
+	w5100_hw_close(priv);
 
 	if (priv->link_irq > 0)  {
 		mutex_lock(&priv->link_lock);
